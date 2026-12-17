@@ -1,9 +1,11 @@
 from __future__ import annotations
 import numpy as np
-import struct
+import pyarrow as pa
+
 from collections import deque
 from dataclasses import dataclass, replace
 from functools import cache
+from typing import Any
 
 __info__ = """
 Some notes on estimating power spectral density (PSD) using the discrete Fourier Transform (DFT).
@@ -81,29 +83,81 @@ class DastardRecord:
     nSamples: int
     timebase: float
     voltsPerArb: float
+    stateLabel: str
     triggerTime_ns: np.uint64
-    frameIndex: np.uint16
+    frameIndex: np.uint64
     record: np.ndarray
-
-    header_fmt = "<HBBIIffQQ"
-    data_fmt = ("b", "B", "<h", "<H", "<i", "<I", "<q", "<Q")
-    data_type = (np.int8, np.uint8, np.int16, np.uint16, np.int32, np.uint32, np.int64, np.uint64)
 
     @property
     def record_baseline_subtracted(self) -> np.ndarray:
-        return self.record - self.record[:self.nPresamples - 1].mean()
+        if self.nPresamples <= 0:
+            return self.record
+        return self.record - self.record[: self.nPresamples - 1].mean()
 
     @classmethod
-    def fromBinary(cls, header: bytes, contents: bytes) -> DastardRecord:
-        values = struct.unpack(cls.header_fmt, header)
-        chanidx, version, typecode, nPresamples, nSamples, timebase, voltsPerArb, triggerTime_ns, frameIndex = values
-        assert version == 0
-        data_fmt = cls.data_fmt[typecode]
-        datatype = cls.data_type[typecode]
-        data = np.frombuffer(contents, dtype=data_fmt)
+    def fromArrow(
+        cls,
+        meta: dict[str, Any],
+        batch: pa.RecordBatch,
+        subscribed_channels: set[int] | None = None,
+        signed_channels: set[int] | None = None,
+    ) -> list[DastardRecord]:
+        if batch.num_rows == 0:
+            return []
 
-        return DastardRecord(chanidx, datatype, nPresamples, nSamples, timebase, voltsPerArb,
-                             triggerTime_ns, frameIndex, data)
+        n_samples = int(meta["samples_per_pulse"])
+        n_presamples = int(meta["presamples"])
+        timebase = float(meta["timebase_s"])
+        volts_per_arb = float(meta["volts_per_arb"])
+        state_label = str(meta["state_label"])
+
+        pulse_col: pa.FixedSizeListArray = batch["pulse"]
+        if pulse_col.type.list_size != n_samples:
+            raise ValueError(f"Arrow list size {pulse_col.type.list_size} != samples_per_pulse {n_samples}")
+
+        ch_nums = batch["channel_number"].to_numpy(zero_copy_only=False)
+        if subscribed_channels is not None:
+            if len(subscribed_channels) == 0:
+                return []
+            mask = np.isin(ch_nums, list(subscribed_channels))
+            if not np.any(mask):
+                return []
+            row_indices = np.flatnonzero(mask)
+        else:
+            row_indices = np.arange(batch.num_rows)
+
+        flat_u16 = pulse_col.flatten().to_numpy(zero_copy_only=False).astype(np.uint16, copy=False)
+        pulses_u16 = flat_u16.reshape((batch.num_rows, n_samples))
+
+        subframes = batch["subframecount"].to_numpy(zero_copy_only=False)
+        ts_us = batch["timestamp"].cast(pa.timestamp("us")).cast(pa.int64()).to_numpy(zero_copy_only=False)
+
+        signed_set = signed_channels or set()
+        records: list[DastardRecord] = []
+
+        for idx in row_indices:
+            i = int(idx)
+            ch = int(ch_nums[i])
+
+            is_signed = ch in signed_set
+            wave = pulses_u16[i].view(np.int16) if is_signed else pulses_u16[i]
+            dtype = np.int16 if is_signed else np.uint16
+
+            records.append(
+                cls(
+                    channelIndex=ch,
+                    datatype=dtype,
+                    nPresamples=n_presamples,
+                    nSamples=n_samples,
+                    timebase=timebase,
+                    voltsPerArb=volts_per_arb,
+                    stateLabel=state_label,
+                    triggerTime_ns=np.uint64(max(0, int(ts_us[i])) * 1000),
+                    frameIndex=np.uint64(subframes[i]),
+                    record=wave,
+                )
+            )
+        return records
 
     def PSD(self) -> np.ndarray:
         window = windowFunction(self.nSamples)
@@ -134,16 +188,15 @@ class DastardRecord:
             sample time differs by more than relative tolerance `rtol`.
 
         """
-        if (self.nPresamples != other.nPresamples) or \
-                (self.nSamples != other.nSamples):
+        if (self.nPresamples != other.nPresamples) or (self.nSamples != other.nSamples):
             return True
         return abs(other.timebase / self.timebase - 1) > rtol
 
     def summarize(self) -> PulseSummary:
-        ptmean = self.record[:self.nPresamples].mean()
-        pulseavg = self.record[self.nPresamples:].mean() - ptmean
-        pulserms = np.mean((self.record[self.nPresamples:]-ptmean)**2)**0.5
-        peak = self.record[self.nPresamples:].max() - ptmean
+        ptmean = self.record[: self.nPresamples].mean()
+        pulseavg = self.record[self.nPresamples :].mean() - ptmean
+        pulserms = np.mean((self.record[self.nPresamples :] - ptmean) ** 2) ** 0.5
+        peak = self.record[self.nPresamples :].max() - ptmean
         return PulseSummary(pulserms, pulseavg, peak, ptmean, self.triggerTime_ns)
 
 

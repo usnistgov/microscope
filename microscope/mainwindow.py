@@ -19,8 +19,7 @@ def find_resource(filename: str) -> str:
 
 
 class MainWindow(QtWidgets.QMainWindow):  # noqa: PLR0904
-    def __init__(self, settings: QSettings, title: str, isTDM: bool, channel_groups: list[ChannelGroup],
-                 host: str, port: int) -> None:
+    def __init__(self, settings: QSettings, title: str, isTDM: bool, channel_groups: list[ChannelGroup], host: str, port: int) -> None:
         self.settings = settings
         self.isTDM = isTDM
         self.channel_groups: list[ChannelGroup] = []
@@ -28,8 +27,8 @@ class MainWindow(QtWidgets.QMainWindow):  # noqa: PLR0904
         self.channel_number: dict[int, int] = {}
         self.set_channel_groups(channel_groups)
 
-        pg.setConfigOption('background', 'w')
-        pg.setConfigOption('foreground', 'k')
+        pg.setConfigOption("background", "w")
+        pg.setConfigOption("foreground", "k")
         pg.setConfigOptions(antialias=True)
 
         parent = None
@@ -121,7 +120,7 @@ class MainWindow(QtWidgets.QMainWindow):  # noqa: PLR0904
                 i += 1
 
     @pyqtSlot()
-    def closeEvent(self, event: QtCore.QEvent | None) -> None:
+    def closeEvent(self, a0: QtGui.QCloseEvent | None) -> None:
         """Cleanly close the zmqlistener and block certain signals in the
         trigger config widget."""
         # self.triggerTab._closing()
@@ -132,5 +131,5 @@ class MainWindow(QtWidgets.QMainWindow):  # noqa: PLR0904
         windows = [v for v in self.plotWindows.values() if v is not None]
         for pw in windows:
             pw.close()
-        if event is not None:
-            event.accept()
+        if a0 is not None:
+            a0.accept()

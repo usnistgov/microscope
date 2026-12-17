@@ -66,10 +66,7 @@ def read_channels_json_file(args: argparse.Namespace) -> None:
 
 
 def parsed_arguments() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        prog='Microscope',
-        description='A GUI for plotting microcalorimeter pulses live'
-    )
+    parser = argparse.ArgumentParser(prog="Microscope", description="A GUI for plotting microcalorimeter pulses live")
     parser.add_argument("-a", "--appname", default="Microscope: microcalorimeter plots")
     parser.add_argument("-r", "--rows", type=int, default=0)
     parser.add_argument("-c", "--columns", type=int, default=0)
@@ -77,8 +74,13 @@ def parsed_arguments() -> argparse.Namespace:
     parser.add_argument("-i", "--indexing", action="store_true")
     parser.add_argument("-n", "--no-error-channel", action="store_true")
     parser.add_argument("-v", "--version", action="store_true")
-    parser.add_argument("host", metavar="host:port", nargs="?", default="localhost:5502",
-                        help="optional TCP host:port for pulse data (default localhost:5502)")
+    parser.add_argument(
+        "host",
+        metavar="host:port",
+        nargs="?",
+        default="localhost:5505",
+        help="optional TCP host:port for pulse data (default localhost:5505)",
+    )
     args = parser.parse_args()
     args.tdm = not args.no_error_channel
     print(version_message())
@@ -147,7 +149,7 @@ def main() -> None:
     if len(host) == 0:
         host = "localhost"
     if len(port) == 0:
-        port = 5502
+        port = 5505
     else:
         port = int(port)
 
