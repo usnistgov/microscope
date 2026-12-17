@@ -12,7 +12,7 @@ dependencies = [
     "pyyaml",
     "pyzmq",
 ]
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 readme = "README.md"
 license = "MIT"
 keywords = ["microscope", "dastard"]
