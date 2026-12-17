@@ -35,6 +35,15 @@ class DastardPulse:
 
         fmt = "<HbbllffQQ"
         header = struct.pack(
-            fmt, self.channelIndex, self.version, wordcode, self.presamples, len(data),
-            self.sampletime, self.voltsperarb, trig_time, serialnumber)
+            fmt,
+            self.channelIndex,
+            self.version,
+            wordcode,
+            self.presamples,
+            len(data),
+            self.sampletime,
+            self.voltsperarb,
+            trig_time,
+            serialnumber,
+        )
         return header

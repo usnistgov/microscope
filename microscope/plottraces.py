@@ -38,7 +38,7 @@ class PulseHistory:
     def _truncate(self, min_to_remove: int = 1):
         # Always remove at least min_to_remove, AND always at least self.shift
         nremove = max(min_to_remove, self.shift)
-        self.data[:self.used - nremove] = self.data[nremove:self.used]
+        self.data[: self.used - nremove] = self.data[nremove : self.used]
         self.used -= nremove
 
     def append(self, value):
@@ -51,7 +51,7 @@ class PulseHistory:
         n = len(values)
         if n + self.used >= self.cap:
             self._truncate(n)
-        self.data[self.used:self.used + n] = values[:]
+        self.data[self.used : self.used + n] = values[:]
         self.used += n
 
     def clear(self):
@@ -59,7 +59,7 @@ class PulseHistory:
 
     @property
     def series(self):
-        return self.data[:self.used]
+        return self.data[: self.used]
 
 
 class PlotTrace:
@@ -134,13 +134,13 @@ class PlotTrace:
             PSD = record.PSD()
             self.previousPSD.append(PSD)
 
-    def plotpartner(self, partner: DastardRecord, sbtext: str,
-                    waterfallSpacing: int | float, average: bool) -> None:
+    def plotpartner(self, partner: DastardRecord, sbtext: str, waterfallSpacing: int | float, average: bool) -> None:
         self.saverecord(partner, isPartner=True)
         self.drawStoredRecord(sbtext=sbtext, tstext="", waterfallSpacing=waterfallSpacing, average=average)
 
-    def plotrecord(self, record: DastardRecord, plotWidget: pg.PlotWidget,
-                   sbtext: str, tstext: str, waterfallSpacing: int | float, average: bool) -> None:
+    def plotrecord(
+        self, record: DastardRecord, plotWidget: pg.PlotWidget, sbtext: str, tstext: str, waterfallSpacing: int | float, average: bool
+    ) -> None:
         self.saverecord(record)
         if self.curve is None or self.timeAx is None:
             xaxis = timeAxis.create(record.nPresamples, record.nSamples, record.timebase)
@@ -148,8 +148,7 @@ class PlotTrace:
             self.curve = plotWidget.plot(xaxis.x, record.record, pen=self.pen)
         else:
             xaxis = self.timeAx
-            if (xaxis.nPresamples != record.nPresamples or xaxis.nSamples != record.nSamples or
-                    xaxis.timebase_sec != record.timebase):
+            if xaxis.nPresamples != record.nPresamples or xaxis.nSamples != record.nSamples or xaxis.timebase_sec != record.timebase:
                 xaxis = timeAxis.create(record.nPresamples, record.nSamples, record.timebase)
                 self.timeAx = xaxis
         self.drawStoredRecord(sbtext, tstext, waterfallSpacing, average)
@@ -193,7 +192,7 @@ class PlotTrace:
             if self.plotType == self.TYPE_RT_PSD:
                 ydata = np.sqrt(ydata)
             if "Waterfall" in sbtext:
-                ydata *= waterfallSpacing ** self.traceIdx
+                ydata *= waterfallSpacing**self.traceIdx
             x = record.FFTFreq()
 
         elif self.plotType == self.TYPE_ERR_FB:

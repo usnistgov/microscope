@@ -52,7 +52,7 @@ class PlotWindow(QtWidgets.QWidget):  # noqa: PLR0904
             "#cdcd00",  # Gold
             "#ff8000",  # Orange
             "red",
-            "gray"
+            "gray",
         )
         # Last one in list will be used whenever index is either too large or negative
         try:
@@ -60,8 +60,7 @@ class PlotWindow(QtWidgets.QWidget):  # noqa: PLR0904
         except IndexError:
             return _standardColors[-1]
 
-    def __init__(self, parent: QtWidgets.QWidget | None,
-                 channel_groups: list[ChannelGroup], isTDM: bool = False):
+    def __init__(self, parent: QtWidgets.QWidget | None, channel_groups: list[ChannelGroup], isTDM: bool = False):
         QtWidgets.QWidget.__init__(self, parent)
         self.mainwindow = parent
         PyQt5.uic.loadUi(os.path.join(os.path.dirname(__file__), "ui/plotwindow.ui"), self)
@@ -309,7 +308,8 @@ class PlotWindow(QtWidgets.QWidget):  # noqa: PLR0904
         pw.enableAutoRange(x=x, y=y)
 
     @pyqtSlot(bool)
-    def pausePressed(self, paused: bool) -> None: pass
+    def pausePressed(self, paused: bool) -> None:
+        pass
 
     @pyqtSlot(int)
     def quickChannel(self, index: int) -> None:
@@ -436,7 +436,7 @@ class PlotWindow(QtWidgets.QWidget):  # noqa: PLR0904
         self.yPhysicalCheck.setDisabled(isTS)
         self.timeseriesComboBox.setEnabled(isTS)
         if self.isTDM:
-            errvfb = (index == PlotTrace.TYPE_ERR_FB)
+            errvfb = index == PlotTrace.TYPE_ERR_FB
             self.quickErrComboBox.setDisabled(errvfb)
             for cb in self.checkers:
                 cb.setDisabled(errvfb)
@@ -505,8 +505,9 @@ class PlotWindow(QtWidgets.QWidget):  # noqa: PLR0904
             tf = t0 + N * (1.0 + 2 * margin)
             self.setLimits(xMin=t0, xMax=tf)
 
-    def setLimits(self, xMin: float | None = None, xMax: float | None = None,
-                  yMin: float | None = None, yMax: float | None = None) -> bool:
+    def setLimits(
+        self, xMin: float | None = None, xMax: float | None = None, yMin: float | None = None, yMax: float | None = None
+    ) -> bool:
         relimit = False
         for i, new, old in zip(range(4), (xMin, xMax, yMin, yMax), self.plotLimits):
             if new is not None and new != old:
@@ -514,8 +515,7 @@ class PlotWindow(QtWidgets.QWidget):  # noqa: PLR0904
                 self.plotLimits[i] = new
         if relimit:
             pw = self.plotWidget
-            pw.setLimits(xMin=self.plotLimits[0], xMax=self.plotLimits[1],
-                         yMin=self.plotLimits[2], yMax=self.plotLimits[3])
+            pw.setLimits(xMin=self.plotLimits[0], xMax=self.plotLimits[1], yMin=self.plotLimits[2], yMax=self.plotLimits[3])
             pw.enableAutoRange()
             self.xPhysicalChanged()
             self.yPhysicalChanged()

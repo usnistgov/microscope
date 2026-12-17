@@ -1,4 +1,3 @@
-
 # Qt5 imports
 import PyQt5.uic
 from PyQt5 import QtWidgets

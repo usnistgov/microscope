@@ -26,10 +26,10 @@ socket = context.socket(zmq.PUB)
 socket.bind(f"tcp://*:{port}")
 
 t = np.arange(1 - presamples, samples - presamples + 1, dtype=float)
-pulse = (np.exp(-t / 200.) - np.exp(-t / 40))
+pulse = np.exp(-t / 200.0) - np.exp(-t / 40)
 pulse[t < 0] = 0
 messagedata = {ch: np.asarray(pulse * (ch + 20) * 1000 + 1000 * ch, dtype=np.uint16) for ch in range(chanmin, chanmax + 1)}
-pulseRecord = {ch: message_definition.DastardPulse(ch - chanmin, presamples, 2.5e-6, 1. / 65535) for ch in range(chanmin, chanmax)}
+pulseRecord = {ch: message_definition.DastardPulse(ch - chanmin, presamples, 2.5e-6, 1.0 / 65535) for ch in range(chanmin, chanmax)}
 
 while True:
     channel = random.randrange(1, 21)

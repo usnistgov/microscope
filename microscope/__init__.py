@@ -1,6 +1,7 @@
 """Top-level package for Realtime pulse monitoring."""
 
 from . import microscope
+
 __all__ = ["microscope"]
 
 try:
