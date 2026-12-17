@@ -18,7 +18,11 @@ def find_resource(filename: str) -> str:
     return str(importlib.resources.files(package_name).joinpath(filename))
 
 
-class MainWindow(QtWidgets.QMainWindow):  # noqa: PLR0904
+class MainWindow(QtWidgets.QMainWindow):
+    channelSubscribed = QtCore.pyqtSignal(int)
+    channelUnsubscribed = QtCore.pyqtSignal(int)
+    stopSubscriber = QtCore.pyqtSignal()
+
     def __init__(self, settings: QSettings, title: str, isTDM: bool, channel_groups: list[ChannelGroup], host: str, port: int) -> None:
         self.settings = settings
         self.isTDM = isTDM
@@ -54,6 +58,11 @@ class MainWindow(QtWidgets.QMainWindow):  # noqa: PLR0904
         self.zmqsubscriber.moveToThread(self.zmqthread)
         self.zmqthread.started.connect(self.zmqsubscriber.data_monitor_loop)
         QtCore.QTimer.singleShot(0, self.zmqthread.start)
+
+        self.channelSubscribed.connect(self.zmqsubscriber.subscribe)
+        self.channelUnsubscribed.connect(self.zmqsubscriber.unsubscribe)
+        self.stopSubscriber.connect(self.zmqsubscriber.stop)
+        self.zmqsubscriber.finished.connect(self.zmqthread.quit)
 
         self.plotWindows: dict[tuple[int, int], plotwindow.PlotWindow] = {}
         self.addPlotWindow()
@@ -101,11 +110,9 @@ class MainWindow(QtWidgets.QMainWindow):  # noqa: PLR0904
             newSubscriptions.update(pw.idx2trace.keys())
 
         for chanidx in self.subscribedChannels.difference(newSubscriptions):
-            # print(f"Unsubscribing  idx {chanidx}")
-            self.zmqsubscriber.unsubscribe(chanidx)
+            self.channelUnsubscribed.emit(chanidx)
         for chanidx in newSubscriptions.difference(self.subscribedChannels):
-            # print(f"Subscribing to idx {chanidx}")
-            self.zmqsubscriber.subscribe(chanidx)
+            self.channelSubscribed.emit(chanidx)
         self.subscribedChannels = newSubscriptions
 
     def set_channel_groups(self, cgs: list[ChannelGroup]) -> None:
@@ -123,10 +130,10 @@ class MainWindow(QtWidgets.QMainWindow):  # noqa: PLR0904
     def closeEvent(self, a0: QtGui.QCloseEvent | None) -> None:
         """Cleanly close the zmqlistener and block certain signals in the
         trigger config widget."""
-        # self.triggerTab._closing()
-        self.zmqsubscriber.running = False
-        self.zmqthread.quit()
-        self.zmqthread.wait()
+        if self.zmqthread.isRunning():
+            self.stopSubscriber.emit()
+            self.zmqthread.quit()
+            self.zmqthread.wait()
 
         windows = [v for v in self.plotWindows.values() if v is not None]
         for pw in windows:

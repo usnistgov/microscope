@@ -1,5 +1,6 @@
 # Qt5 imports
 from PyQt5 import QtCore
+from PyQt5.QtCore import pyqtSignal, pyqtSlot
 
 # Non-Qt imports
 import json
@@ -12,9 +13,10 @@ from .dastardrecord import DastardRecord
 class ZMQSubscriber(QtCore.QObject):
     """Code suggested by https://wiki.python.org/moin/PyQt/Writing%20a%20client%20for%20a%20zeromq%20service"""
 
-    pulserecord = QtCore.pyqtSignal(DastardRecord)
+    pulserecord = pyqtSignal(DastardRecord)
+    finished = pyqtSignal()
 
-    def __init__(self, host: str, port: str | int) -> None:
+    def __init__(self, host: str, port: str | int, signed_channels: set[int] | None = None) -> None:
         super().__init__()
 
         # Socket to talk to server
@@ -29,15 +31,30 @@ class ZMQSubscriber(QtCore.QObject):
         self.socket.setsockopt(zmq.SUBSCRIBE, b"")
         print(f"Collecting updates from dastard at {self.address}")
         self.subscribed_channels: set[int] = set()
+        self.signed_channels: set[int] = set(signed_channels or ())
 
         self.quit_once = False
         self.running = False
 
+    @pyqtSlot(int)
     def subscribe(self, channum: int) -> None:
         self.subscribed_channels.add(channum)
 
+    @pyqtSlot(int)
     def unsubscribe(self, channum: int) -> None:
         self.subscribed_channels.discard(channum)
+
+    @pyqtSlot(set)
+    def set_subscribed_channels(self, channels: set[int]) -> None:
+        self.subscribed_channels = set(channels)
+
+    @pyqtSlot(set)
+    def set_signed_channels(self, channels: set[int]) -> None:
+        self.signed_channels = set(channels)
+
+    @pyqtSlot()
+    def stop(self) -> None:
+        self.running = False
 
     @staticmethod
     def _parse_message(parts: list[bytes]) -> tuple[dict, list[pa.RecordBatch]]:
@@ -63,30 +80,48 @@ class ZMQSubscriber(QtCore.QObject):
             batches = list(reader)
         return meta, batches
 
+    def _handle_next_message(self) -> None:
+        msg = self.socket.recv_multipart()
+        meta, batches = self._parse_message(msg)
+        if not self.subscribed_channels:
+            return
+
+        for batch in batches:
+            if batch.num_rows == 0:
+                continue
+            records = DastardRecord.fromArrow(
+                meta,
+                batch,
+                subscribed_channels=self.subscribed_channels,
+                signed_channels=self.signed_channels,
+            )
+            for record in records:
+                self.pulserecord.emit(record)
+
+    @pyqtSlot()
     def data_monitor_loop(self) -> None:
         if self.quit_once:
             raise ValueError("Cannot run a ZMQSubscriber.data_monitor_loop more than once!")
         self.running = True
-        while self.running:
-            # Check socket for events, with 100 ms timeout (so this loop and
-            # its thread can end quickly when self.running set to False)
-            if self.socket.poll(100) == 0:
-                continue
-
-            msg = self.socket.recv_multipart()
-            try:
-                meta, batches = self._parse_message(msg)
-            except Exception as exc:
-                print(f"Error decoding ZMQ message: {exc}")
-                continue
-
-            for batch in batches:
-                if len(batch) == 0:
+        try:
+            while self.running:
+                # Pump queued slot calls (subscribe/unsubscribe/stop) on zmqthread
+                QtCore.QCoreApplication.processEvents()
+                if not self.running:
+                    break
+                # Check socket for events, with 100 ms timeout (so this loop and
+                # its thread can end quickly when self.running set to False)
+                if self.socket.poll(100) == 0:
                     continue
-                records = DastardRecord.fromArrow(meta, batch, subscribed_channels=self.subscribed_channels)
-                for record in records:
-                    self.pulserecord.emit(record)
 
-        self.socket.close()
-        self.quit_once = True
-        print("ZMQListener quit cleanly")
+                try:
+                    self._handle_next_message()
+                except Exception as exc:
+                    print(f"Error decoding ZMQ message: {exc}")
+                    continue
+
+        finally:
+            self.socket.close(linger=0)
+            self.quit_once = True
+            self.finished.emit()
+            print("ZMQSubscriber quit cleanly")

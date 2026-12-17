@@ -49,20 +49,20 @@ def read_channels_json_file(args: argparse.Namespace) -> None:
         HOME = pathlib.Path.home()
         with open(f"{HOME}/.dastard/channels.json", "r", encoding="ascii") as fp:
             info = json.load(fp)
-        args.nsensors = 0
-        args.channel_groups = []
-        for d in info:
-            cg = ChannelGroup(d["Firstchan"], d["Nchan"])
-            args.channel_groups.append(cg)
-            args.nsensors += cg.nChan
-        args.nchan = args.nsensors
-        if args.tdm:
-            args.nchan *= 2
-
     except Exception:
         print("Could not read the channel file $HOME/.dastard/channels.json")
         print("Therefore, you must set row+column counts with -rNR -cNC, or use indexing with -i.")
         raise ValueError("could not read ~/.dastard/channels.json")
+
+    args.nsensors = 0
+    args.channel_groups = []
+    for d in info:
+        cg = ChannelGroup(d["Firstchan"], d["Nchan"])
+        args.channel_groups.append(cg)
+        args.nsensors += cg.nChan
+    args.nchan = args.nsensors
+    if args.tdm:
+        args.nchan *= 2
 
 
 def parsed_arguments() -> argparse.Namespace:
