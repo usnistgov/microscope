@@ -3,8 +3,9 @@ from __future__ import annotations
 # Qt5 imports
 import PyQt5.uic
 from PyQt5.QtCore import Qt, QEvent, pyqtSlot, pyqtSignal
-from PyQt5 import QtWidgets, QtGui
+from PyQt5 import QtWidgets
 import pyqtgraph as pg
+from pyqtgraph.GraphicsScene.mouseEvents import MouseClickEvent
 
 # other non-user imports
 import numpy as np
@@ -193,11 +194,11 @@ class PlotWindow(QtWidgets.QWidget):  # noqa: PLR0904
         self.setLimits(yMin=self.YMIN, yMax=self.YMAX)
         self.crosshairVLine = pg.InfiniteLine(angle=90, movable=False, pen=pg.mkColor("#aaaaaa"))
         self.crosshairHLine = pg.InfiniteLine(angle=0, movable=False, pen=pg.mkColor("#aaaaaa"))
-        pw.addItem(self.crosshairVLine, ignoreBounds=True)
-        pw.addItem(self.crosshairHLine, ignoreBounds=True)
+        pw.getPlotItem().addItem(self.crosshairVLine, ignoreBounds=True)
+        pw.getPlotItem().addItem(self.crosshairHLine, ignoreBounds=True)
         self.plotFrame.layout().addWidget(pw)
-        pw.scene().sigMouseMoved.connect(self.mouseMoved)
-        pw.scene().sigMouseClicked.connect(self.mouseClicked)
+        pw.scene().sigMouseMoved.connect(self.mouseMoved)  # ty: ignore[missing-attribute]
+        pw.scene().sigMouseClicked.connect(self.mouseClicked)  # ty: ignore[missing-attribute]
 
     def mouseMoved(self, evt: QEvent) -> None:
         pos = evt
@@ -268,7 +269,7 @@ class PlotWindow(QtWidgets.QWidget):  # noqa: PLR0904
                 msg = f"{msg}.    {self.delta_message}"
             self.mainwindow.statusLabel1.setText(msg)
 
-    def mouseClicked(self, event: QtGui.QMouseEvent | None) -> None:
+    def mouseClicked(self, event: MouseClickEvent | None) -> None:
         """If user double clicks, start auto-ranging the plot.
         If double-click on an axis label/tick area, auto-range that axis
         If double-click on the plot area, auto-range both axes
@@ -277,7 +278,7 @@ class PlotWindow(QtWidgets.QWidget):  # noqa: PLR0904
             return
 
         # Ignore non-left-button events.
-        if event.button() != Qt.LeftButton:
+        if event.button() != Qt.MouseButton.LeftButton:
             return
 
         pos = event.scenePos()
@@ -350,15 +351,15 @@ class PlotWindow(QtWidgets.QWidget):  # noqa: PLR0904
                         iserr[i] = True
                 try:
                     t = int(term)
-                    if t >= 0 and t <= self.highestChan:
-                        ch_numbers[i] = t
-                        prefix = "e" if iserr[i] else ""
-                        normterms.append(f"{prefix}{t}")
-                    else:
-                        normterms.append("-")
                 except ValueError:
                     normterms.append("-")
                     continue
+                if t >= 0 and t <= self.highestChan:
+                    ch_numbers[i] = t
+                    prefix = "e" if iserr[i] else ""
+                    normterms.append(f"{prefix}{t}")
+                else:
+                    normterms.append("-")
 
         finally:
             for spin, checker, cnum, err in zip(self.channelSpinners, self.checkers, ch_numbers, iserr):
@@ -673,7 +674,7 @@ class PlotWindow(QtWidgets.QWidget):  # noqa: PLR0904
     closed = pyqtSignal()
 
     @pyqtSlot()
-    def closeEvent(self, event: QEvent | None) -> None:
+    def closeEvent(self, a0: QEvent | None) -> None:
         plitem = self.plotWidget.getPlotItem()
         xgrid = plitem.axes["bottom"]["item"].grid
         ygrid = plitem.axes["left"]["item"].grid
@@ -682,5 +683,5 @@ class PlotWindow(QtWidgets.QWidget):  # noqa: PLR0904
             self.mainwindow.settings.setValue("lastplot/ygrid", ygrid)
 
         self.closed.emit()
-        if event is not None:
-            event.accept()
+        if a0 is not None:
+            a0.accept()

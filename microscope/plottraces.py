@@ -137,7 +137,7 @@ class PlotTrace:
     def plotpartner(self, partner: DastardRecord, sbtext: str,
                     waterfallSpacing: int | float, average: bool) -> None:
         self.saverecord(partner, isPartner=True)
-        self.drawStoredRecord(sbtext, waterfallSpacing, average)
+        self.drawStoredRecord(sbtext=sbtext, tstext="", waterfallSpacing=waterfallSpacing, average=average)
 
     def plotrecord(self, record: DastardRecord, plotWidget: pg.PlotWidget,
                    sbtext: str, tstext: str, waterfallSpacing: int | float, average: bool) -> None:
