@@ -75,11 +75,10 @@ def parsed_arguments() -> argparse.Namespace:
     parser.add_argument("-n", "--no-error-channel", action="store_true")
     parser.add_argument("-v", "--version", action="store_true")
     parser.add_argument(
-        "host",
-        metavar="host:port",
+        "endpoint",
         nargs="?",
-        default="localhost:5505",
-        help="optional TCP host:port for pulse data (default localhost:5505)",
+        default="tcp://localhost:5505",
+        help="optional ZMQ endpoint for reading pulse data, tcp or ipc (default tcp://localhost:5505)",
     )
     args = parser.parse_args()
     args.tdm = not args.no_error_channel
@@ -140,20 +139,7 @@ def main() -> None:
     short_ver = __version__.split("+")[0]
     title = f"{args.appname} (version {short_ver})"
 
-    # Remove a leading tcp:// from the URL
-    args.host = args.host.lstrip("tcp://")
-    if ":" in args.host:
-        host, port = args.host.split(":")
-    else:
-        host, port = args.host, ""
-    if len(host) == 0:
-        host = "localhost"
-    if len(port) == 0:
-        port = 5505
-    else:
-        port = int(port)
-
-    window = MainWindow(settings, title, args.tdm, args.channel_groups, host, port)
+    window = MainWindow(settings, title, args.tdm, args.channel_groups, args.endpoint)
 
     window.show()
     retval = app.exec_()

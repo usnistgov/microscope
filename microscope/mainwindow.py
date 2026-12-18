@@ -23,13 +23,15 @@ class MainWindow(QtWidgets.QMainWindow):
     channelUnsubscribed = QtCore.pyqtSignal(int)
     stopSubscriber = QtCore.pyqtSignal()
 
-    def __init__(self, settings: QSettings, title: str, isTDM: bool, channel_groups: list[ChannelGroup], host: str, port: int) -> None:
+    def __init__(self, settings: QSettings, title: str, isTDM: bool, channel_groups: list[ChannelGroup] | None, endpoint: str) -> None:
         self.settings = settings
         self.isTDM = isTDM
         self.channel_groups: list[ChannelGroup] = []
         self.channel_index: dict[int, int] = {}
         self.channel_number: dict[int, int] = {}
-        self.set_channel_groups(channel_groups)
+
+        fallback_groups = channel_groups or [ChannelGroup(0, 8)]
+        self.set_channel_groups(fallback_groups)
 
         pg.setConfigOption("background", "w")
         pg.setConfigOption("foreground", "k")
@@ -54,7 +56,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
         self.subscribedChannels: set[int] = set()
         self.zmqthread = QtCore.QThread()
-        self.zmqsubscriber = subscriber.ZMQSubscriber(host, port)
+        self.zmqsubscriber = subscriber.ZMQSubscriber(endpoint)
         self.zmqsubscriber.moveToThread(self.zmqthread)
         self.zmqthread.started.connect(self.zmqsubscriber.data_monitor_loop)
         QtCore.QTimer.singleShot(0, self.zmqthread.start)
@@ -63,6 +65,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.channelUnsubscribed.connect(self.zmqsubscriber.unsubscribe)
         self.stopSubscriber.connect(self.zmqsubscriber.stop)
         self.zmqsubscriber.finished.connect(self.zmqthread.quit)
+        self.zmqsubscriber.channelGroupsChanged.connect(self.onChannelGroupsChanged)
 
         self.plotWindows: dict[tuple[int, int], plotwindow.PlotWindow] = {}
         self.addPlotWindow()
@@ -125,6 +128,16 @@ class MainWindow(QtWidgets.QMainWindow):
                 self.channel_index[j + cg.firstChan] = i
                 self.channel_number[i] = j + cg.firstChan
                 i += 1
+
+    @pyqtSlot(list)
+    def onChannelGroupsChanged(self, raw_groups: list[dict[str, int]]) -> None:
+        new_groups = [ChannelGroup(g["Firstchan"], g["Nchan"]) for g in raw_groups]
+        if not new_groups or new_groups == self.channel_groups:
+            return
+        self.set_channel_groups(new_groups)
+        for pw in self.plotWindows.values():
+            pw.applyChannelGroups(new_groups)  # rebuilds spinners/quick-select & restores valid picks
+        self.updateSubscriptions()
 
     @pyqtSlot()
     def closeEvent(self, a0: QtGui.QCloseEvent | None) -> None:

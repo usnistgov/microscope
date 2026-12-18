@@ -14,27 +14,34 @@ class ZMQSubscriber(QtCore.QObject):
     """Code suggested by https://wiki.python.org/moin/PyQt/Writing%20a%20client%20for%20a%20zeromq%20service"""
 
     pulserecord = pyqtSignal(DastardRecord)
+    channelGroupsChanged = pyqtSignal(list)  # list[dict[str, int]]
     finished = pyqtSignal()
 
-    def __init__(self, host: str, port: str | int, signed_channels: set[int] | None = None) -> None:
+    def __init__(self, zmqEndpoint: str, signed_channels: set[int] | None = None) -> None:
         super().__init__()
 
         # Socket to talk to server
         context = zmq.Context()
         self.socket = context.socket(zmq.SUB)
 
-        self.host = host
-        self.baseport = port
-        # TODO Connect to ipc instead, optionally
-        self.address = f"tcp://{self.host}:{self.baseport}"
-        self.socket.connect(self.address)
-        self.socket.setsockopt(zmq.SUBSCRIBE, b"")
-        print(f"Collecting updates from dastard at {self.address}")
+        # Connect to the given ZMQ endpoint. If it can't, try tcp://localhost:5505 as a best guess
+        try:
+            self.connect(zmqEndpoint=zmqEndpoint)
+        except zmq.ZMQError:
+            self.connect(zmqEndpoint="tcp://localhost:5505")
+
         self.subscribed_channels: set[int] = set()
         self.signed_channels: set[int] = set(signed_channels or ())
 
+        self._last_channel_groups: list[dict[str, int]] = []
         self.quit_once = False
         self.running = False
+
+    def connect(self, zmqEndpoint: str):
+        self.endpoint = zmqEndpoint
+        self.socket.connect(self.endpoint)
+        self.socket.setsockopt(zmq.SUBSCRIBE, b"")
+        print(f"Collecting updates from dastard at {self.endpoint}")
 
     @pyqtSlot(int)
     def subscribe(self, channum: int) -> None:
@@ -83,6 +90,11 @@ class ZMQSubscriber(QtCore.QObject):
     def _handle_next_message(self) -> None:
         msg = self.socket.recv_multipart()
         meta, batches = self._parse_message(msg)
+        groups = meta.get("channel_groups") or []
+        if groups != self._last_channel_groups:
+            self._last_channel_groups = list(groups)
+            self.channelGroupsChanged.emit(self._last_channel_groups)
+
         if not self.subscribed_channels:
             return
 
