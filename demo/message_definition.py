@@ -6,6 +6,11 @@ import numpy as np
 class DastardPulse:
     """Represent a single pulse record from DASTARD"""
 
+    channelIndex: int
+    presamples: int
+    sampletime: float
+    voltsperarb: float
+
     version = 0
 
     def __init__(self, channelIndex, presamples, sampletime, voltsperarb):
